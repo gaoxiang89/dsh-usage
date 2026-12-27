@@ -8,10 +8,15 @@ window.__ModuleLoader__.load({
     const NS = 'usageStats'
     const PANEL_ID = 'usage-stats'
     const API_PATH = '/usage-stats/api/overview'
+    const PRICING_API_PATH = '/usage-stats/api/pricing'
+    const PRICING_FETCH_API_PATH = '/usage-stats/api/pricing/fetch'
     const AUTO_REFRESH_MS = 30_000
     const GRANULARITIES = ['hour', 'day', 'week', 'month']
     const MAX_CHART_GROUPS = 6
     const OTHER_KEY = '__other__'
+    const CURRENCY_STORAGE_KEY = 'dsh-usage-currency'
+    const RATE_STORAGE_KEY = 'dsh-usage-usd-cny-rate'
+    const DEFAULT_USD_CNY_RATE = 7.2
     const PALETTE = [
       'var(--dsh-usage-series-1)',
       'var(--dsh-usage-series-2)',
@@ -77,11 +82,20 @@ window.__ModuleLoader__.load({
       'cards.cacheWriteHint': 'Written to cache',
       'cards.avg': '{value} avg / call',
       'cards.share': '{value} of total',
+      'cards.cost': 'Estimated cost',
+      'cards.costCovered': '{share} of tokens priced',
+      'cards.costPartial': 'Partial: unpriced models',
+      currency: 'Currency',
+      pricingOpen: 'Model prices',
       'chart.title': 'Token trend',
+      'chart.costTitle': 'Estimated cost trend',
       'chart.subtitle': 'Stacked by {dimension}',
+      'chart.metricTokens': 'Tokens',
+      'chart.metricCost': 'Cost',
       'chart.byProvider': 'provider',
       'chart.byModel': 'model',
       'chart.empty': 'No token usage in this window',
+      'chart.emptyCost': 'No priced usage in this window',
       'chart.aria': 'Token usage by {range}',
       'chart.hoverHint': 'Hover, focus, or tap a bar to inspect it',
       'chart.selected': 'Selected period',
@@ -98,7 +112,7 @@ window.__ModuleLoader__.load({
       'breakdown.select': 'Filter by {name}',
       'breakdown.models': '{count} models',
       'breakdown.clickHint': 'Select a row to filter the dashboard',
-      'breakdown.rowMeta': '{calls} calls · {share} share',
+      'breakdown.rowMeta': '{calls} calls · {cost} · {share} share',
       'table.title': 'Period breakdown',
       'table.period': 'Period',
       'table.requests': 'Calls',
@@ -107,12 +121,57 @@ window.__ModuleLoader__.load({
       'table.cacheRead': 'Cache read',
       'table.cacheWrite': 'Cache write',
       'table.total': 'Total tokens',
+      'table.cost': 'Est. cost',
       'table.empty': 'No periods to show',
       'footer.source': 'Source: local DSH session logs (assistant messages and compaction summaries). Fork-inherited history is excluded.',
       'footer.tokens': 'Total tokens = uncached input + output + cache read + cache write.',
+      'footer.pricing': 'Estimated cost uses per-1M-token rates (USD), is not an invoice, and excludes unpriced models. Cache rates missing from a catalog fall back to the input rate.',
       'footer.timeZone': 'Time zone: {zone}',
       'footer.unmetered': '{count} calls without a usage report are not counted.',
       'footer.failed': '{count} sessions could not be read.',
+      'pricing.title': 'Model prices and manual overrides',
+      'pricing.subtitle': 'Fetch public model prices on demand (no hardcoded list) or enter rates in USD per 1M tokens. Custom rates take priority over fetched catalogs.',
+      'pricing.fetchSources': 'Fetch from:',
+      'pricing.fetchNow': 'Fetch latest prices',
+      'pricing.fetching': 'Fetching prices…',
+      'pricing.fetchDone': 'Updated prices: {summary}',
+      'pricing.fetchPartial': ' Some sources failed and kept their previous cache: {names}.',
+      'pricing.neverFetched': 'No price catalog has been fetched yet. Click “Fetch latest prices” to load model prices.',
+      'pricing.lastFetched': 'Last fetched: {time}',
+      'pricing.catalogCounts': '{litellm} LiteLLM models · {openrouter} OpenRouter models',
+      'pricing.unitNote': 'Rates are USD per 1M tokens. Missing cache rates default to the input rate. Subscription models without per-token billing can be set to 0.',
+      'pricing.rateLabel': 'USD → CNY rate',
+      'pricing.searchPlaceholder': 'Filter model or provider…',
+      'pricing.colModel': 'Model / Provider',
+      'pricing.colSource': 'Price source',
+      'pricing.colInput': 'Input',
+      'pricing.colOutput': 'Output',
+      'pricing.colCacheRead': 'Cache read',
+      'pricing.colCacheWrite': 'Cache write',
+      'pricing.colActions': 'Actions',
+      'pricing.sourceCustom': 'Manual',
+      'pricing.unmatched': 'Unpriced',
+      'pricing.autoMatch': 'Auto match',
+      'pricing.save': 'Save',
+      'pricing.saving': 'Saving…',
+      'pricing.saved': 'Saved manual prices.',
+      'pricing.reset': 'Reset to auto',
+      'pricing.empty': 'No models to show',
+      'pricing.errorSave': 'Could not save prices: {message}',
+      'pricing.errorFetch': 'Could not fetch prices: {message}',
+      'pricing.close': 'Collapse',
+      'pricing.litellmLabel': 'LiteLLM',
+      'pricing.openrouterLabel': 'OpenRouter',
+      'pricing.filterAll': 'All',
+      'pricing.filterUnpriced': 'Unpriced',
+      'pricing.filterCustom': 'Manual',
+      'pricing.fetchNoCache': ' Some sources failed and had no cached prices to fall back on: {names} ({detail}).',
+      'pricing.savedRow': 'Saved manual prices for {model}.',
+      'pricing.resetDone': 'Restored automatic prices for {model}.',
+      'pricing.tableUnit': 'Unit rates in USD per 1M tokens',
+      'pricing.cacheBlankHint': 'Leave cache rates blank to bill them at the input rate. Saving pins all four rates for that row until you reset to auto.',
+      'pricing.invalidNumber': 'Enter non-negative numbers for input and output prices (cache rates may be blank).',
+      'cards.goPricing': 'Fetch / edit prices',
       unknown: 'Unknown',
     }
 
@@ -171,11 +230,20 @@ window.__ModuleLoader__.load({
       'cards.cacheWriteHint': '写入缓存',
       'cards.avg': '每次调用平均 {value}',
       'cards.share': '占总量的 {value}',
+      'cards.cost': '估算费用',
+      'cards.costCovered': '已定价 Token：{share}',
+      'cards.costPartial': '部分模型未定价',
+      currency: '币种',
+      pricingOpen: '模型价格',
       'chart.title': 'Token 趋势',
+      'chart.costTitle': '费用趋势',
       'chart.subtitle': '按{dimension}堆叠',
+      'chart.metricTokens': 'Token',
+      'chart.metricCost': '费用',
       'chart.byProvider': '供应商',
       'chart.byModel': '模型',
       'chart.empty': '此时间范围内暂无 Token 用量',
+      'chart.emptyCost': '此时间范围内暂无已定价用量',
       'chart.aria': '按{range}统计的 Token 用量',
       'chart.hoverHint': '悬停、聚焦或点击柱状条查看详情',
       'chart.selected': '所选周期',
@@ -192,7 +260,7 @@ window.__ModuleLoader__.load({
       'breakdown.select': '按 {name} 筛选',
       'breakdown.models': '{count} 个模型',
       'breakdown.clickHint': '点击一行可筛选看板',
-      'breakdown.rowMeta': '{calls} 次调用 · 占比 {share}',
+      'breakdown.rowMeta': '{calls} 次调用 · {cost} · 占比 {share}',
       'table.title': '周期明细',
       'table.period': '周期',
       'table.requests': '调用',
@@ -201,12 +269,57 @@ window.__ModuleLoader__.load({
       'table.cacheRead': '缓存读取',
       'table.cacheWrite': '缓存写入',
       'table.total': '总 Token',
+      'table.cost': '估算费用',
       'table.empty': '暂无可显示的周期',
       'footer.source': '数据来源：本地 DSH 会话日志（assistant 消息与压缩摘要）。fork 继承的历史已排除。',
       'footer.tokens': '总 Token = 未命中缓存的输入 + 输出 + 缓存读取 + 缓存写入。',
+      'footer.pricing': '估算费用按每 100 万 Token 的公开单价（美元）计算，仅供参考而非实际账单，不包含未定价模型；未收录的缓存单价按输入单价估算。',
       'footer.timeZone': '时区：{zone}',
       'footer.unmetered': '另有 {count} 次调用没有用量报告，未计入统计。',
       'footer.failed': '有 {count} 个会话无法读取。',
+      'pricing.title': '模型价格与自定义价格',
+      'pricing.subtitle': '按需从公开平台获取模型单价（无需硬编码模型列表），或手动填写美元 / 100 万 Token 单价。手动设置的价格优先于在线价格。',
+      'pricing.fetchSources': '拉取来源：',
+      'pricing.fetchNow': '获取最新价格',
+      'pricing.fetching': '正在获取价格…',
+      'pricing.fetchDone': '已更新价格：{summary}',
+      'pricing.fetchPartial': ' 部分来源获取失败，已保留上次缓存：{names}。',
+      'pricing.neverFetched': '尚未获取价格目录，点击「获取最新价格」即可拉取模型单价。',
+      'pricing.lastFetched': '最近获取：{time}',
+      'pricing.catalogCounts': 'LiteLLM 已收录 {litellm} 个模型 · OpenRouter 已收录 {openrouter} 个模型',
+      'pricing.unitNote': '单价单位为美元 / 100 万 Token。未收录的缓存单价按输入单价估算；包月/订阅制模型若不按量计费，可将单价手动设为 0。',
+      'pricing.rateLabel': '美元兑人民币汇率',
+      'pricing.searchPlaceholder': '搜索模型或供应商…',
+      'pricing.colModel': '模型 / 渠道',
+      'pricing.colSource': '价格来源',
+      'pricing.colInput': '输入',
+      'pricing.colOutput': '输出',
+      'pricing.colCacheRead': '缓存读取',
+      'pricing.colCacheWrite': '缓存写入',
+      'pricing.colActions': '操作',
+      'pricing.sourceCustom': '手动设置',
+      'pricing.unmatched': '未匹配价格',
+      'pricing.autoMatch': '自动匹配',
+      'pricing.save': '保存',
+      'pricing.saving': '保存中…',
+      'pricing.saved': '自定义价格已保存。',
+      'pricing.reset': '恢复自动',
+      'pricing.empty': '没有可显示的模型',
+      'pricing.errorSave': '保存价格失败：{message}',
+      'pricing.errorFetch': '获取价格失败：{message}',
+      'pricing.close': '收起',
+      'pricing.litellmLabel': 'LiteLLM',
+      'pricing.openrouterLabel': 'OpenRouter',
+      'pricing.filterAll': '全部',
+      'pricing.filterUnpriced': '未定价',
+      'pricing.filterCustom': '手动',
+      'pricing.fetchNoCache': ' 部分来源获取失败且本地暂无缓存：{names}（{detail}）。',
+      'pricing.savedRow': '已保存 {model} 的自定义价格。',
+      'pricing.resetDone': '已恢复 {model} 的自动匹配价格。',
+      'pricing.tableUnit': '单价单位：美元（USD）/ 100 万 Token',
+      'pricing.cacheBlankHint': '缓存读取、缓存写入单价可留空（按输入单价计算）；保存后该行四个单价固定为手动设置，点「恢复自动」可回到在线价格。',
+      'pricing.invalidNumber': '请填写非负数字作为输入、输出单价（缓存单价可留空）。',
+      'cards.goPricing': '获取 / 修改价格',
       unknown: '未知',
     }
 
@@ -289,6 +402,25 @@ window.__ModuleLoader__.load({
       return value === 'unknown' ? t('unknown') : value
     }
 
+    function routePriceKey(provider, model) {
+      return `${provider}\u0000${model}`
+    }
+
+    function priceOf(prices, provider, model) {
+      return prices && typeof prices === 'object' ? prices[routePriceKey(provider, model)] : undefined
+    }
+
+    function costOfRoute(route, price) {
+      if (!price || typeof price !== 'object') return 0
+      const value = (
+        (Number(route.inputTokens) || 0) * (Number(price.input) || 0)
+        + (Number(route.outputTokens) || 0) * (Number(price.output) || 0)
+        + (Number(route.cacheReadTokens) || 0) * (Number(price.cacheRead) || 0)
+        + (Number(route.cacheWriteTokens) || 0) * (Number(price.cacheWrite) || 0)
+      ) / 1e6
+      return Number.isFinite(value) && value > 0 ? value : 0
+    }
+
     function createTotals() {
       return {
         requests: 0,
@@ -297,16 +429,21 @@ window.__ModuleLoader__.load({
         cacheReadTokens: 0,
         cacheWriteTokens: 0,
         totalTokens: 0,
+        cost: 0,
+        pricedTokens: 0,
       }
     }
 
-    function addRouteTotals(target, route) {
+    function addRouteTotals(target, route, prices) {
       target.requests += Number(route.requests) || 0
       target.inputTokens += Number(route.inputTokens) || 0
       target.outputTokens += Number(route.outputTokens) || 0
       target.cacheReadTokens += Number(route.cacheReadTokens) || 0
       target.cacheWriteTokens += Number(route.cacheWriteTokens) || 0
       target.totalTokens += Number(route.totalTokens) || 0
+      const price = priceOf(prices, route.provider, route.model)
+      target.cost += costOfRoute(route, price)
+      if (price) target.pricedTokens += Number(route.totalTokens) || 0
     }
 
     function addTotals(target, source) {
@@ -316,6 +453,8 @@ window.__ModuleLoader__.load({
       target.cacheReadTokens += source.cacheReadTokens
       target.cacheWriteTokens += source.cacheWriteTokens
       target.totalTokens += source.totalTokens
+      target.cost += source.cost || 0
+      target.pricedTokens += source.pricedTokens || 0
     }
 
     function routeMatches(route, providerFilter, modelFilter) {
@@ -351,6 +490,42 @@ window.__ModuleLoader__.load({
         }).format(ratio)
       } catch {
         return `${(ratio * 100).toFixed(1)}%`
+      }
+    }
+
+    function formatMoney(usd, currency, usdCnyRate, localeTag, compact = false) {
+      const safeUsd = Number.isFinite(usd) ? usd : 0
+      const rate = Number(usdCnyRate) > 0 ? Number(usdCnyRate) : DEFAULT_USD_CNY_RATE
+      const value = currency === 'CNY' ? safeUsd * rate : safeUsd
+      const symbol = currency === 'CNY' ? '¥' : '$'
+      const abs = Math.abs(value)
+      if (!compact && abs > 0 && abs < 0.00001) return `${symbol}<0.00001`
+      try {
+        const options = compact
+          ? { notation: 'compact', maximumFractionDigits: 1 }
+          : abs > 0 && abs < 0.01
+            ? { minimumFractionDigits: 2, maximumFractionDigits: 5 }
+            : abs < 10
+              ? { minimumFractionDigits: 2, maximumFractionDigits: 4 }
+              : { minimumFractionDigits: 2, maximumFractionDigits: 2 }
+        return symbol + new Intl.NumberFormat(localeTag || undefined, options).format(value)
+      } catch {
+        return `${symbol}${value.toFixed(2)}`
+      }
+    }
+
+    function formatDateTime(epoch, localeTag) {
+      try {
+        return new Intl.DateTimeFormat(localeTag || undefined, {
+          year: 'numeric',
+          month: 'short',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          hourCycle: 'h23',
+        }).format(new Date(epoch))
+      } catch {
+        return new Date(epoch).toISOString()
       }
     }
 
@@ -457,11 +632,15 @@ window.__ModuleLoader__.load({
         cards.map(card => h('div', { key: card.key, className: 'dsh-usage-card' },
           h('div', { className: 'dsh-usage-cardLabel' }, card.label),
           h('div', { className: 'dsh-usage-cardValue', title: card.exact }, card.value),
-          h('div', { className: 'dsh-usage-cardHint' }, card.hint))))
+          h('div', { className: 'dsh-usage-cardHint' }, card.hint),
+          card.actionLabel
+            ? h('button', { type: 'button', className: 'dsh-usage-cardAction', onClick: card.onAction }, card.actionLabel)
+            : null)))
     }
 
     function TrendPanel({
       t, granularity, chart, activeKey, activeEntry, activeRequests, onSelect, localeTag, resetKey, defaultKey,
+      metric, onMetricChange, formatValue,
     }) {
       const step = labelStep(granularity)
       const scrollRef = useRef(null)
@@ -491,13 +670,27 @@ window.__ModuleLoader__.load({
       return h('section', { className: 'dsh-usage-panel' },
         h('div', { className: 'dsh-usage-panelHead' },
           h('div', null,
-            h('h2', { className: 'dsh-usage-panelTitle' }, t('chart.title')),
+            h('h2', { className: 'dsh-usage-panelTitle' }, metric === 'cost' ? t('chart.costTitle') : t('chart.title')),
             h('p', { className: 'dsh-usage-panelSub' }, t('chart.subtitle', {
               dimension: t(chart.dimension === 'provider' ? 'chart.byProvider' : 'chart.byModel'),
             }))),
-          h('span', { className: 'dsh-usage-panelMeta' }, t(`range.${granularity}`))),
+          h('div', { className: 'dsh-usage-panelHeadRight' },
+            h('div', { className: 'dsh-usage-miniTabs', role: 'group', 'aria-label': t('chart.title') },
+              h('button', {
+                type: 'button',
+                className: `dsh-usage-miniTab${metric === 'tokens' ? ' dsh-usage-miniTabActive' : ''}`,
+                'aria-pressed': metric === 'tokens',
+                onClick: () => onMetricChange('tokens'),
+              }, t('chart.metricTokens')),
+              h('button', {
+                type: 'button',
+                className: `dsh-usage-miniTab${metric === 'cost' ? ' dsh-usage-miniTabActive' : ''}`,
+                'aria-pressed': metric === 'cost',
+                onClick: () => onMetricChange('cost'),
+              }, t('chart.metricCost'))),
+            h('span', { className: 'dsh-usage-panelMeta' }, t(`range.${granularity}`)))),
         chart.groups.length === 0
-          ? h('div', { className: 'dsh-usage-inlineEmpty' }, t('chart.empty'))
+          ? h('div', { className: 'dsh-usage-inlineEmpty' }, metric === 'cost' ? t('chart.emptyCost') : t('chart.empty'))
           : h(React.Fragment, null,
             h('div', {
               className: 'dsh-usage-chartBody',
@@ -505,8 +698,8 @@ window.__ModuleLoader__.load({
               'aria-label': t('chart.aria', { range: t(`range.${granularity}`) }),
             },
             h('div', { className: 'dsh-usage-yAxis', 'aria-hidden': true },
-              h('span', null, formatNumber(chart.maxTotal, localeTag, true)),
-              h('span', null, formatNumber(Math.round(chart.maxTotal / 2), localeTag, true)),
+              h('span', null, formatValue(chart.maxTotal, true)),
+              h('span', null, formatValue(chart.maxTotal / 2, true)),
               h('span', null, '0')),
             h('div', { className: 'dsh-usage-chartScroll', ref: scrollRef },
               h('div', {
@@ -531,7 +724,7 @@ window.__ModuleLoader__.load({
                       type: 'button',
                       ref: active ? activeBarRef : undefined,
                       className: `dsh-usage-bar${active ? ' dsh-usage-barActive' : ''}`,
-                      'aria-label': `${range}: ${t('chart.total', { value: formatNumber(entry.total, localeTag) })}, ${t('chart.requests', { count: entry.requests })}`,
+                      'aria-label': `${range}: ${formatValue(entry.total, false)}, ${t('chart.requests', { count: entry.requests })}`,
                       'aria-pressed': active,
                       'aria-describedby': 'dsh-usage-chart-detail',
                       title: range,
@@ -569,7 +762,7 @@ window.__ModuleLoader__.load({
               chart.groups.map(group => h('span', { key: group.key, className: 'dsh-usage-legendItem' },
                 h('span', { className: 'dsh-usage-dot', style: { background: group.color }, 'aria-hidden': true }),
                 h('span', null, groupLabel(group, t)),
-                h('span', { className: 'dsh-usage-legendValue' }, formatNumber(group.total, localeTag, true))))),
+                h('span', { className: 'dsh-usage-legendValue' }, formatValue(group.total, true))))),
             h('div', {
               className: 'dsh-usage-detail',
               id: 'dsh-usage-chart-detail',
@@ -581,7 +774,9 @@ window.__ModuleLoader__.load({
                 activeEntry
                   ? h(React.Fragment, null,
                     h('strong', { className: 'dsh-usage-detailPeriod' }, formatBucketRange(granularity, activeEntry.bucket, localeTag)),
-                    h('span', { className: 'dsh-usage-detailTotal' }, t('chart.total', { value: formatNumber(activeEntry.total, localeTag) })),
+                    h('span', { className: 'dsh-usage-detailTotal' }, metric === 'cost'
+                      ? formatValue(activeEntry.total, false)
+                      : t('chart.total', { value: formatNumber(activeEntry.total, localeTag) })),
                     h('span', { className: 'dsh-usage-detailCalls' }, t('chart.requests', { count: activeRequests })))
                   : h('span', { className: 'dsh-usage-detailCalls' }, t('chart.hoverHint'))),
               activeEntry && activeEntry.segments.length > 0
@@ -589,12 +784,12 @@ window.__ModuleLoader__.load({
                   activeEntry.segments.map(segment => h('span', { key: segment.key, className: 'dsh-usage-detailGroup' },
                     h('span', { className: 'dsh-usage-dot', style: { background: segment.color }, 'aria-hidden': true }),
                     h('span', null, segment.key === OTHER_KEY ? t('chart.other') : displayName(segment.label, t)),
-                    h('span', { className: 'dsh-usage-detailValue' }, formatNumber(segment.value, localeTag, true)))))
+                    h('span', { className: 'dsh-usage-detailValue' }, formatValue(segment.value, true)))))
                 : null)))
     }
 
     function BreakdownPanel({
-      t, kind, title, items, selectedProvider, selectedModel, onSelect, totalTokens, localeTag,
+      t, kind, title, items, selectedProvider, selectedModel, onSelect, totalTokens, localeTag, currency, usdCnyRate,
     }) {
       return h('section', { className: 'dsh-usage-panel' },
         h('div', { className: 'dsh-usage-panelHead' },
@@ -635,13 +830,17 @@ window.__ModuleLoader__.load({
                 })),
               h('span', { className: 'dsh-usage-rowMeta' }, t('breakdown.rowMeta', {
                 calls: formatNumber(item.requests, localeTag),
+                cost: formatMoney(item.cost, currency, usdCnyRate, localeTag),
                 share: formatShare(item.totalTokens, totalTokens, localeTag),
               })),
               h('span', { className: 'dsh-usage-srOnly' }, t('breakdown.select', { name })))
             })))
     }
 
-    function PeriodTable({ t, granularity, buckets, bucketTotals, activeKey, localeTag }) {
+    function PeriodTable({ t, granularity, buckets, bucketTotals, activeKey, localeTag, currency, usdCnyRate }) {
+      const newestFirst = buckets
+        .map((bucket, index) => ({ bucket, totals: bucketTotals[index] || createTotals() }))
+        .reverse()
       return h('section', { className: 'dsh-usage-panel' },
         h('div', { className: 'dsh-usage-panelHead' },
           h('h2', { className: 'dsh-usage-panelTitle' }, t('table.title')),
@@ -659,10 +858,10 @@ window.__ModuleLoader__.load({
                   h('th', { scope: 'col' }, t('table.output')),
                   h('th', { scope: 'col' }, t('table.cacheRead')),
                   h('th', { scope: 'col' }, t('table.cacheWrite')),
-                  h('th', { scope: 'col' }, t('table.total')))),
+                  h('th', { scope: 'col' }, t('table.total')),
+                  h('th', { scope: 'col' }, t('table.cost')))),
               h('tbody', null,
-                buckets.map((bucket, index) => {
-                  const totals = bucketTotals[index] || createTotals()
+                newestFirst.map(({ bucket, totals }) => {
                   return h('tr', {
                     key: bucket.key,
                     className: activeKey === bucket.key ? 'dsh-usage-activeRow' : undefined,
@@ -674,7 +873,8 @@ window.__ModuleLoader__.load({
                   h('td', null, formatNumber(totals.outputTokens, localeTag)),
                   h('td', null, formatNumber(totals.cacheReadTokens, localeTag)),
                   h('td', null, formatNumber(totals.cacheWriteTokens, localeTag)),
-                  h('td', { className: 'dsh-usage-totalCell' }, formatNumber(totals.totalTokens, localeTag)))
+                  h('td', { className: 'dsh-usage-totalCell' }, formatNumber(totals.totalTokens, localeTag)),
+                  h('td', null, formatMoney(totals.cost, currency, usdCnyRate, localeTag)))
                 })))))
     }
 
@@ -706,6 +906,7 @@ window.__ModuleLoader__.load({
           h('span', null, t('footer.timeZone', { zone: report.timeZone }))),
         h('p', { className: 'dsh-usage-footerText' }, t('footer.source')),
         h('p', { className: 'dsh-usage-footerText' }, t('footer.tokens')),
+        h('p', { className: 'dsh-usage-footerText' }, t('footer.pricing')),
         scan.unmetered > 0
           ? h('p', { className: 'dsh-usage-footerWarn' },
             h(WarningIcon, { size: 14 }),
@@ -717,6 +918,344 @@ window.__ModuleLoader__.load({
             h('span', null, t('footer.failed', { count: formatNumber(scan.failedSessions, localeTag) })))
           : null)
     }
+
+    function cleanPriceNumber(value) {
+      return Number.isFinite(value) ? String(Number(value.toPrecision(8))) : ''
+    }
+
+    function PricingPanel({
+      t, pricing, modelRoutes, currency, onCurrencyChange, usdCnyRate, onRateChange, onRefreshOverview, localeTag, onClose,
+    }) {
+      const [fetchLitellm, setFetchLitellm] = useState(true)
+      const [fetchOpenrouter, setFetchOpenrouter] = useState(true)
+      const [fetching, setFetching] = useState(false)
+      const [savingKey, setSavingKey] = useState('')
+      const [feedback, setFeedback] = useState(null)
+      const [query, setQuery] = useState('')
+      const [filter, setFilter] = useState('all')
+      const [drafts, setDrafts] = useState({})
+      const [rateDraft, setRateDraft] = useState(String(usdCnyRate))
+
+      useEffect(() => {
+        setRateDraft(String(usdCnyRate))
+      }, [usdCnyRate])
+
+      const priceRoutes = pricing && pricing.routes ? pricing.routes : {}
+      const meta = pricing && pricing.meta ? pricing.meta : {}
+      const overrides = pricing && Array.isArray(pricing.overrides) ? pricing.overrides : []
+
+      const rowMap = new Map()
+      for (const item of modelRoutes) {
+        rowMap.set(item.key, { key: item.key, provider: item.provider, model: item.model })
+      }
+      for (const item of overrides) {
+        const key = routePriceKey(item.provider, item.model)
+        if (!rowMap.has(key)) rowMap.set(key, { key, provider: item.provider, model: item.model })
+      }
+      const queryLower = query.trim().toLowerCase()
+      const rows = [...rowMap.values()]
+        .filter((row) => {
+          const p = priceOf(priceRoutes, row.provider, row.model)
+          if (filter === 'unpriced' && p) return false
+          if (filter === 'custom' && !(p && p.source === 'custom')) return false
+          return !queryLower || row.provider.toLowerCase().includes(queryLower) || row.model.toLowerCase().includes(queryLower)
+        })
+        .sort((left, right) => {
+          const lp = priceOf(priceRoutes, left.provider, left.model)
+          const rp = priceOf(priceRoutes, right.provider, right.model)
+          if (Boolean(lp) !== Boolean(rp)) return lp ? 1 : -1
+          return left.model.localeCompare(right.model) || left.provider.localeCompare(right.provider)
+        })
+
+      const baselineOf = (key) => {
+        const sep = key.indexOf('\u0000')
+        const p = priceOf(priceRoutes, key.slice(0, sep), key.slice(sep + 1))
+        return {
+          input: p ? cleanPriceNumber(p.input) : '',
+          output: p ? cleanPriceNumber(p.output) : '',
+          cacheRead: p ? cleanPriceNumber(p.cacheRead) : '',
+          cacheWrite: p ? cleanPriceNumber(p.cacheWrite) : '',
+        }
+      }
+      const draftFor = key => drafts[key] || baselineOf(key)
+      const isDirty = (key) => {
+        const draft = drafts[key]
+        if (!draft) return false
+        const base = baselineOf(key)
+        return draft.input !== base.input || draft.output !== base.output
+          || draft.cacheRead !== base.cacheRead || draft.cacheWrite !== base.cacheWrite
+      }
+      const editDraft = (key, field, value) => {
+        setDrafts(prev => ({ ...prev, [key]: { ...(prev[key] || baselineOf(key)), [field]: value } }))
+      }
+
+      const postJson = async (url, body) => {
+        const response = await fetch(url, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json', accept: 'application/json' },
+          body: JSON.stringify(body),
+        })
+        const payload = await response.json().catch(() => null)
+        if (!response.ok) throw new Error(payload && payload.error && payload.error.message ? payload.error.message : `HTTP ${response.status}`)
+        return payload
+      }
+
+      const handleFetchPrices = async () => {
+        const sources = []
+        if (fetchLitellm) sources.push('litellm')
+        if (fetchOpenrouter) sources.push('openrouter')
+        if (sources.length === 0) return
+        const hadCache = {
+          litellm: Number(meta.fetchedAt && meta.fetchedAt.litellm) > 0,
+          openrouter: Number(meta.fetchedAt && meta.fetchedAt.openrouter) > 0,
+        }
+        setFetching(true)
+        setFeedback(null)
+        try {
+          const payload = await postJson(PRICING_FETCH_API_PATH, { sources })
+          const labelOf = source => source === 'litellm' ? t('pricing.litellmLabel') : t('pricing.openrouterLabel')
+          const updatedNames = (payload.updated || []).map(labelOf)
+          const failedSources = Object.keys(payload.warnings || {})
+          const cachedFailed = failedSources.filter(source => hadCache[source]).map(labelOf)
+          const noCacheFailed = failedSources.filter(source => !hadCache[source]).map(labelOf)
+          const details = failedSources.map(source => String(payload.warnings[source] || '')).filter(Boolean).join('; ')
+          let text = t('pricing.fetchDone', { summary: updatedNames.join(' + ') || '—' })
+          if (cachedFailed.length > 0) text += t('pricing.fetchPartial', { names: cachedFailed.join(', ') })
+          if (noCacheFailed.length > 0) text += t('pricing.fetchNoCache', { names: noCacheFailed.join(', '), detail: details || '-' })
+          setFeedback({ kind: failedSources.length > 0 ? 'warn' : 'ok', text })
+          onRefreshOverview()
+        } catch (reason) {
+          setFeedback({
+            kind: 'error',
+            text: t('pricing.errorFetch', { message: reason instanceof Error ? reason.message : String(reason) }),
+          })
+        } finally {
+          setFetching(false)
+        }
+      }
+
+      const handleSaveRow = async (row) => {
+        const draft = draftFor(row.key)
+        const required = ['input', 'output'].map(field => draft[field].trim() === '' ? NaN : Number(draft[field]))
+        const optionalCache = ['cacheRead', 'cacheWrite'].map(field => draft[field].trim() === '' ? null : Number(draft[field]))
+        if (required.some(value => !Number.isFinite(value) || value < 0)
+          || optionalCache.some(value => value !== null && (!Number.isFinite(value) || value < 0))) {
+          setFeedback({ kind: 'error', text: t('pricing.invalidNumber') })
+          return
+        }
+        setSavingKey(row.key)
+        setFeedback(null)
+        try {
+          await postJson(PRICING_API_PATH, {
+            changes: [{
+              provider: row.provider,
+              model: row.model,
+              input: required[0],
+              output: required[1],
+              cacheRead: optionalCache[0],
+              cacheWrite: optionalCache[1],
+            }],
+          })
+          setDrafts((prev) => {
+            const next = { ...prev }
+            delete next[row.key]
+            return next
+          })
+          setFeedback({ kind: 'ok', text: t('pricing.savedRow', { model: row.model }) })
+          onRefreshOverview()
+        } catch (reason) {
+          setFeedback({ kind: 'error', text: t('pricing.errorSave', { message: reason instanceof Error ? reason.message : String(reason) }) })
+        } finally {
+          setSavingKey('')
+        }
+      }
+
+      const handleResetRow = async (row) => {
+        setSavingKey(row.key)
+        setFeedback(null)
+        try {
+          await postJson(PRICING_API_PATH, { changes: [{ provider: row.provider, model: row.model, reset: true }] })
+          setDrafts((prev) => {
+            const next = { ...prev }
+            delete next[row.key]
+            return next
+          })
+          setFeedback({ kind: 'ok', text: t('pricing.resetDone', { model: row.model }) })
+          onRefreshOverview()
+        } catch (reason) {
+          setFeedback({ kind: 'error', text: t('pricing.errorSave', { message: reason instanceof Error ? reason.message : String(reason) }) })
+        } finally {
+          setSavingKey('')
+        }
+      }
+
+      const commitRate = () => {
+        const next = Number(rateDraft)
+        if (Number.isFinite(next) && next > 0) onRateChange(next)
+        else setRateDraft(String(usdCnyRate))
+      }
+      const formatFetched = source => Number(meta.fetchedAt && meta.fetchedAt[source]) > 0
+        ? formatDateTime(meta.fetchedAt[source], localeTag)
+        : '—'
+      const busy = fetching || savingKey !== ''
+
+      return h('section', { className: 'dsh-usage-panel dsh-usage-pricingPanel', 'aria-label': t('pricing.title') },
+        h('div', { className: 'dsh-usage-panelHead' },
+          h('div', null,
+            h('h2', { className: 'dsh-usage-panelTitle' }, t('pricing.title')),
+            h('p', { className: 'dsh-usage-panelSub' }, t('pricing.subtitle'))),
+          h('button', { type: 'button', className: 'dsh-usage-btn', onClick: onClose }, t('pricing.close'))),
+        h('div', { className: 'dsh-usage-pricingControls' },
+          h('div', { className: 'dsh-usage-pricingFetchRow' },
+            h('span', { className: 'dsh-usage-pricingLabel' }, t('pricing.fetchSources')),
+            h('label', { className: 'dsh-usage-checkboxLabel' },
+              h('input', {
+                type: 'checkbox',
+                checked: fetchLitellm,
+                onChange: event => setFetchLitellm(event.target.checked),
+              }),
+              h('span', null, t('pricing.litellmLabel'))),
+            h('label', { className: 'dsh-usage-checkboxLabel' },
+              h('input', {
+                type: 'checkbox',
+                checked: fetchOpenrouter,
+                onChange: event => setFetchOpenrouter(event.target.checked),
+              }),
+              h('span', null, t('pricing.openrouterLabel'))),
+            h('button', {
+              type: 'button',
+              className: 'dsh-usage-btn dsh-usage-btnPrimary',
+              onClick: handleFetchPrices,
+              disabled: busy || (!fetchLitellm && !fetchOpenrouter),
+            },
+            fetching ? h(RefreshIcon, { spinning: true }) : null,
+            h('span', null, fetching ? t('pricing.fetching') : t('pricing.fetchNow')))),
+          h('div', { className: 'dsh-usage-pricingFetchRow' },
+            h('span', { className: 'dsh-usage-panelMeta dsh-usage-wrapMeta' },
+              `${t('pricing.litellmLabel')} · ${t('pricing.lastFetched', { time: formatFetched('litellm') })} (${formatNumber(meta.counts && meta.counts.litellm, localeTag)})`),
+            h('span', { className: 'dsh-usage-panelMeta dsh-usage-wrapMeta' },
+              `${t('pricing.openrouterLabel')} · ${t('pricing.lastFetched', { time: formatFetched('openrouter') })} (${formatNumber(meta.counts && meta.counts.openrouter, localeTag)})`)),
+          h('div', { className: 'dsh-usage-pricingCurrencyRow' },
+            h('span', { className: 'dsh-usage-pricingLabel' }, t('currency')),
+            h('div', { className: 'dsh-usage-miniTabs', role: 'group', 'aria-label': t('currency') },
+              h('button', {
+                type: 'button',
+                className: `dsh-usage-miniTab${currency === 'USD' ? ' dsh-usage-miniTabActive' : ''}`,
+                'aria-pressed': currency === 'USD',
+                onClick: () => onCurrencyChange('USD'),
+              }, 'USD $'),
+              h('button', {
+                type: 'button',
+                className: `dsh-usage-miniTab${currency === 'CNY' ? ' dsh-usage-miniTabActive' : ''}`,
+                'aria-pressed': currency === 'CNY',
+                onClick: () => onCurrencyChange('CNY'),
+              }, 'CNY ¥')),
+            currency === 'CNY'
+              ? h('label', { className: 'dsh-usage-rateLabel' },
+                h('span', null, t('pricing.rateLabel')),
+                h('input', {
+                  type: 'number',
+                  min: '0.0001',
+                  step: '0.01',
+                  className: 'dsh-usage-rateInput',
+                  value: rateDraft,
+                  onChange: event => setRateDraft(event.target.value),
+                  onBlur: commitRate,
+                  onKeyDown: event => { if (event.key === 'Enter') commitRate() },
+                }))
+              : null,
+            h('input', {
+              type: 'search',
+              className: 'dsh-usage-pricingSearch',
+              placeholder: t('pricing.searchPlaceholder'),
+              'aria-label': t('pricing.searchPlaceholder'),
+              value: query,
+              onChange: event => setQuery(event.target.value),
+            })),
+        h('p', { className: 'dsh-usage-pricingNote' }, `${t('pricing.unitNote')} ${t('pricing.cacheBlankHint')}`),
+        feedback
+          ? h('div', {
+            className: `dsh-usage-pricingFeedback ${feedback.kind === 'error' ? 'dsh-usage-pricingFeedbackError' : feedback.kind === 'warn' ? 'dsh-usage-warnFeedback' : 'dsh-usage-pricingFeedbackOk'}`,
+            role: feedback.kind === 'error' ? 'alert' : 'status',
+          }, feedback.text)
+          : null,
+        h('div', { className: 'dsh-usage-priceTableToolbar' },
+          h('div', { className: 'dsh-usage-miniTabs', role: 'group', 'aria-label': t('pricing.colSource') },
+            [['all', t('pricing.filterAll')], ['unpriced', t('pricing.filterUnpriced')], ['custom', t('pricing.filterCustom')]].map(([value, label]) => h('button', {
+              key: value,
+              type: 'button',
+              className: `dsh-usage-miniTab${filter === value ? ' dsh-usage-miniTabActive' : ''}`,
+              'aria-pressed': filter === value,
+              onClick: () => setFilter(value),
+            }, label))),
+          h('span', { className: 'dsh-usage-pricingUnitBadge' }, t('pricing.tableUnit'))),
+        h('div', { className: 'dsh-usage-priceTableWrap' },
+          h('table', { className: 'dsh-usage-table dsh-usage-priceTable' },
+            h('caption', { className: 'dsh-usage-srOnly' }, t('pricing.title')),
+            h('thead', null,
+              h('tr', null,
+                h('th', { scope: 'col' }, t('pricing.colModel')),
+                h('th', { scope: 'col' }, t('pricing.colSource')),
+                h('th', { scope: 'col' }, t('pricing.colInput')),
+                h('th', { scope: 'col' }, t('pricing.colOutput')),
+                h('th', { scope: 'col' }, t('pricing.colCacheRead')),
+                h('th', { scope: 'col' }, t('pricing.colCacheWrite')),
+                h('th', { scope: 'col' }, t('pricing.colActions')))),
+            h('tbody', null,
+              rows.length === 0
+                ? h('tr', null, h('td', { colSpan: 7, className: 'dsh-usage-priceEmptyCell' }, t('pricing.empty')))
+                : rows.map((row) => {
+                  const price = priceOf(priceRoutes, row.provider, row.model)
+                  const draft = draftFor(row.key)
+                  const rowSaving = savingKey === row.key
+                  const sourceLabel = !price
+                    ? t('pricing.unmatched')
+                    : price.source === 'custom'
+                      ? t('pricing.sourceCustom')
+                      : price.catalogSource === 'litellm' ? t('pricing.litellmLabel') : t('pricing.openrouterLabel')
+                  return h('tr', { key: row.key },
+                    h('td', { className: 'dsh-usage-priceModelCell', title: `${row.model} (${row.provider})` },
+                      h('div', { className: 'dsh-usage-rowName' }, displayName(row.model, t)),
+                      h('div', { className: 'dsh-usage-rowSub' }, displayName(row.provider, t))),
+                    h('td', { className: 'dsh-usage-priceSourceCell' },
+                      h('span', {
+                        className: `dsh-usage-sourceBadge${price ? price.source === 'custom' ? ' dsh-usage-sourceCustom' : '' : ' dsh-usage-sourceMissing'}`,
+                        title: price && price.matchedId ? price.matchedId : sourceLabel,
+                      }, sourceLabel),
+                      price && price.matchedId
+                        ? h('div', { className: 'dsh-usage-matchId', title: price.matchedId }, price.matchedId)
+                        : null),
+                    ['input', 'output', 'cacheRead', 'cacheWrite'].map(field => h('td', { key: field },
+                      h('input', {
+                        type: 'number',
+                        min: '0',
+                        step: 'any',
+                        className: 'dsh-usage-priceInput',
+                        title: t('pricing.tableUnit'),
+                        'aria-label': `${row.model} ${field}`,
+                        value: draft[field],
+                        onChange: event => editDraft(row.key, field, event.target.value),
+                      }))),
+                    h('td', { className: 'dsh-usage-priceActionsCell' },
+                      h('div', { className: 'dsh-usage-priceBtnGroup' },
+                        h('button', {
+                          type: 'button',
+                          className: 'dsh-usage-btn dsh-usage-rowBtn',
+                          disabled: busy || !isDirty(row.key),
+                          onClick: () => handleSaveRow(row),
+                        }, rowSaving ? t('pricing.saving') : t('pricing.save')),
+                        price && price.source === 'custom'
+                          ? h('button', {
+                            type: 'button',
+                            className: 'dsh-usage-btn dsh-usage-rowBtn',
+                            disabled: busy,
+                            onClick: () => handleResetRow(row),
+                          }, rowSaving ? t('pricing.saving') : t('pricing.reset'))
+                          : null)))
+                }))))))
+    }
+
 
     function UsagePage(props) {
       const t = typeof props.t === 'function' ? props.t : key => key
@@ -737,6 +1276,24 @@ window.__ModuleLoader__.load({
       const [refreshing, setRefreshing] = useState(false)
       const [refreshNonce, setRefreshNonce] = useState(0)
       const [activeBucketKey, setActiveBucketKey] = useState(null)
+      const [pricingOpen, setPricingOpen] = useState(false)
+      const [metric, setMetric] = useState('tokens')
+      const [currency, setCurrency] = useState(() => {
+        try {
+          const saved = window.localStorage.getItem(CURRENCY_STORAGE_KEY)
+          return saved === 'CNY' ? 'CNY' : 'USD'
+        } catch {
+          return 'USD'
+        }
+      })
+      const [usdCnyRate, setUsdCnyRate] = useState(() => {
+        try {
+          const saved = Number(window.localStorage.getItem(RATE_STORAGE_KEY))
+          return saved > 0 ? saved : DEFAULT_USD_CNY_RATE
+        } catch {
+          return DEFAULT_USD_CNY_RATE
+        }
+      })
       const forceRefreshRef = useRef(false)
       const hasReportRef = useRef(false)
 
@@ -800,6 +1357,28 @@ window.__ModuleLoader__.load({
         forceRefreshRef.current = true
         setRefreshNonce(value => value + 1)
       }, [])
+      const reloadOverview = useCallback(() => {
+        forceRefreshRef.current = false
+        setRefreshNonce(value => value + 1)
+      }, [])
+      const handleCurrencyChange = useCallback((next) => {
+        if (next !== 'USD' && next !== 'CNY') return
+        setCurrency(next)
+        try {
+          window.localStorage.setItem(CURRENCY_STORAGE_KEY, next)
+        } catch {
+          // Storage can be unavailable in restricted browser modes.
+        }
+      }, [])
+      const handleRateChange = useCallback((next) => {
+        if (!Number.isFinite(next) || next <= 0) return
+        setUsdCnyRate(next)
+        try {
+          window.localStorage.setItem(RATE_STORAGE_KEY, String(next))
+        } catch {
+          // Ignore storage failures; the rate still applies for this page view.
+        }
+      }, [])
 
       const series = report && report.series ? report.series[granularity] : null
       const buckets = series && Array.isArray(series.buckets) ? series.buckets : []
@@ -858,11 +1437,13 @@ window.__ModuleLoader__.load({
         effectiveModel ? displayName(effectiveModel, t) : '',
       ].filter(Boolean).join(' / ')
 
+      const priceRoutes = report && report.pricing && report.pricing.routes ? report.pricing.routes : {}
+
       const windowData = useMemo(() => {
         const bucketTotals = buckets.map(bucket => {
           const totals = createTotals()
           for (const route of bucket.routes || []) {
-            if (routeMatches(route, effectiveProvider, effectiveModel)) addRouteTotals(totals, route)
+            if (routeMatches(route, effectiveProvider, effectiveModel)) addRouteTotals(totals, route, priceRoutes)
           }
           return totals
         })
@@ -874,6 +1455,7 @@ window.__ModuleLoader__.load({
         for (const bucket of buckets) {
           for (const route of bucket.routes || []) {
             if (!routeMatches(route, effectiveProvider, effectiveModel)) continue
+            const routeCost = costOfRoute(route, priceOf(priceRoutes, route.provider, route.model))
             let provider = providerMap.get(route.provider)
             if (provider === undefined) {
               provider = {
@@ -881,14 +1463,16 @@ window.__ModuleLoader__.load({
                 provider: route.provider,
                 requests: 0,
                 totalTokens: 0,
+                cost: 0,
                 models: new Set(),
               }
               providerMap.set(route.provider, provider)
             }
             provider.requests += Number(route.requests) || 0
             provider.totalTokens += Number(route.totalTokens) || 0
+            provider.cost += routeCost
             provider.models.add(route.model)
-            const modelKey = `${route.provider}\u0000${route.model}`
+            const modelKey = routePriceKey(route.provider, route.model)
             let model = modelMap.get(modelKey)
             if (model === undefined) {
               model = {
@@ -897,11 +1481,13 @@ window.__ModuleLoader__.load({
                 model: route.model,
                 requests: 0,
                 totalTokens: 0,
+                cost: 0,
               }
               modelMap.set(modelKey, model)
             }
             model.requests += Number(route.requests) || 0
             model.totalTokens += Number(route.totalTokens) || 0
+            model.cost += routeCost
           }
         }
         const providers = [...providerMap.values()]
@@ -919,6 +1505,13 @@ window.__ModuleLoader__.load({
           }))
 
         const dimension = effectiveProvider ? 'model' : 'provider'
+        const stableOrder = dimension === 'provider'
+          ? allRoutes.providers
+          : allRoutes.models.map(item => item.model)
+        const colorForGroup = (key) => {
+          const rank = stableOrder.indexOf(key)
+          return PALETTE[(rank >= 0 ? rank : stableOrder.length) % PALETTE.length]
+        }
         const groupTotals = new Map()
         const bucketGroupValues = []
         const bucketRequests = []
@@ -928,9 +1521,11 @@ window.__ModuleLoader__.load({
           for (const route of bucket.routes || []) {
             if (!routeMatches(route, effectiveProvider, effectiveModel)) continue
             const key = dimension === 'provider' ? route.provider : route.model
-            const tokens = Number(route.totalTokens) || 0
-            values.set(key, (values.get(key) || 0) + tokens)
-            groupTotals.set(key, (groupTotals.get(key) || 0) + tokens)
+            const value = metric === 'cost'
+              ? costOfRoute(route, priceOf(priceRoutes, route.provider, route.model))
+              : (Number(route.totalTokens) || 0)
+            values.set(key, (values.get(key) || 0) + value)
+            groupTotals.set(key, (groupTotals.get(key) || 0) + value)
             requests += Number(route.requests) || 0
           }
           bucketGroupValues.push(values)
@@ -941,11 +1536,11 @@ window.__ModuleLoader__.load({
           .sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0]))
         const topGroups = sortedGroups.slice(0, MAX_CHART_GROUPS)
         const topKeys = new Set(topGroups.map(([key]) => key))
-        const groups = topGroups.map(([key, total], index) => ({
+        const groups = topGroups.map(([key], index) => ({
           key,
           label: key,
-          color: PALETTE[index % PALETTE.length],
-          total,
+          color: colorForGroup(key),
+          total: groupTotals.get(key) || 0,
         }))
         if (sortedGroups.length > MAX_CHART_GROUPS) {
           const otherTotal = sortedGroups
@@ -984,7 +1579,7 @@ window.__ModuleLoader__.load({
           }
           return { bucket, total, requests: bucketRequests[index], segments }
         })
-        const maxTotal = Math.max(1, ...entries.map(entry => entry.total))
+        const maxTotal = entries.reduce((max, entry) => Math.max(max, entry.total), 0) || 1
         return {
           bucketTotals,
           totals,
@@ -992,7 +1587,7 @@ window.__ModuleLoader__.load({
           models,
           chart: { dimension, groups, entries, maxTotal },
         }
-      }, [buckets, effectiveProvider, effectiveModel])
+      }, [buckets, effectiveProvider, effectiveModel, priceRoutes, metric, allRoutes])
 
       const chart = windowData.chart
       const defaultActiveKey = (() => {
@@ -1056,7 +1651,21 @@ window.__ModuleLoader__.load({
       }
 
       const totals = windowData.totals
+      const allPriced = totals.totalTokens > 0 && totals.pricedTokens >= totals.totalTokens
+      const unpricedAll = totals.totalTokens > 0 && totals.pricedTokens === 0
       const cards = [
+        {
+          key: 'cost',
+          label: t('cards.cost'),
+          value: unpricedAll ? '—' : formatMoney(totals.cost, currency, usdCnyRate, localeTag, totals.cost >= 1000),
+          exact: formatMoney(totals.cost, currency, usdCnyRate, localeTag),
+          hint: unpricedAll
+            ? t('pricing.unmatched')
+            : allPriced || totals.totalTokens === 0
+              ? t('cards.costCovered', { share: formatShare(totals.pricedTokens, totals.totalTokens || 1, localeTag) })
+              : `${t('cards.costPartial')} (${formatShare(totals.pricedTokens, totals.totalTokens, localeTag)})`,
+          ...(allPriced || totals.totalTokens === 0 ? {} : { actionLabel: t('cards.goPricing'), onAction: () => setPricingOpen(true) }),
+        },
         {
           key: 'total',
           label: t('cards.total'),
@@ -1152,6 +1761,27 @@ window.__ModuleLoader__.load({
                 filtersActive
                   ? h('span', { className: 'dsh-usage-chip' }, t('filters.active', { name: filterLabel }))
                   : null,
+                report
+                  ? h('div', { className: 'dsh-usage-miniTabs', role: 'group', 'aria-label': t('currency') },
+                    h('button', {
+                      type: 'button',
+                      className: `dsh-usage-miniTab${currency === 'USD' ? ' dsh-usage-miniTabActive' : ''}`,
+                      'aria-pressed': currency === 'USD',
+                      onClick: () => handleCurrencyChange('USD'),
+                    }, 'USD $'),
+                    h('button', {
+                      type: 'button',
+                      className: `dsh-usage-miniTab${currency === 'CNY' ? ' dsh-usage-miniTabActive' : ''}`,
+                      'aria-pressed': currency === 'CNY',
+                      onClick: () => handleCurrencyChange('CNY'),
+                    }, 'CNY ¥'))
+                  : null,
+                h('button', {
+                  type: 'button',
+                  className: `dsh-usage-btn${pricingOpen ? ' dsh-usage-btnActive' : ''}`,
+                  'aria-expanded': pricingOpen,
+                  onClick: () => setPricingOpen(open => !open),
+                }, t('pricingOpen')),
                 h('button', {
                   type: 'button',
                   className: 'dsh-usage-btn',
@@ -1207,6 +1837,20 @@ window.__ModuleLoader__.load({
                 filtersActive
                   ? h('button', { type: 'button', className: 'dsh-usage-btn dsh-usage-clear', onClick: clearFilters }, t('filters.clear'))
                   : null)),
+            pricingOpen && report
+              ? h(PricingPanel, {
+                t,
+                pricing: report.pricing,
+                modelRoutes: allRoutes.models,
+                currency,
+                onCurrencyChange: handleCurrencyChange,
+                usdCnyRate,
+                onRateChange: handleRateChange,
+                onRefreshOverview: reloadOverview,
+                localeTag,
+                onClose: () => setPricingOpen(false),
+              })
+              : null,
             status === 'ready' && error
               ? h('div', { className: 'dsh-usage-errorBanner', role: 'alert' },
                 h('span', null, `${t('error.title')}: ${error}`),
@@ -1247,6 +1891,11 @@ window.__ModuleLoader__.load({
                       localeTag,
                       resetKey: `${granularity}:${effectiveProvider}:${effectiveModel}:${defaultActiveKey ?? ''}`,
                       defaultKey: defaultActiveKey,
+                      metric,
+                      onMetricChange: (next) => { setActiveBucketKey(null); setMetric(next) },
+                      formatValue: (value, compact) => metric === 'cost'
+                        ? formatMoney(value, currency, usdCnyRate, localeTag, compact)
+                        : formatNumber(value, localeTag, compact),
                     }),
                     h('div', { className: 'dsh-usage-breakdownGrid' },
                       h(BreakdownPanel, {
@@ -1259,6 +1908,8 @@ window.__ModuleLoader__.load({
                         onSelect: selectModel,
                         totalTokens: totals.totalTokens,
                         localeTag,
+                        currency,
+                        usdCnyRate,
                       }),
                       h(BreakdownPanel, {
                         t,
@@ -1270,6 +1921,8 @@ window.__ModuleLoader__.load({
                         onSelect: selectProvider,
                         totalTokens: totals.totalTokens,
                         localeTag,
+                        currency,
+                        usdCnyRate,
                       })),
                     h(PeriodTable, {
                       t,
@@ -1278,6 +1931,8 @@ window.__ModuleLoader__.load({
                       bucketTotals: windowData.bucketTotals,
                       activeKey,
                       localeTag,
+                      currency,
+                      usdCnyRate,
                     }))
                   : empty ? h(EmptyPanel, { t, ...empty }) : null,
                 h(Footer, { t, report, localeTag }))
@@ -1305,7 +1960,7 @@ body[data-ds-dark-theme] .dsh-usage-root {
   --dsh-usage-series-6: var(--dsw-static-neutral-bluish-300);
   --dsh-usage-other: var(--dsw-static-neutral-bluish-400);
 }
-.dsh-usage-content { max-width: 1120px; margin: 0 auto; padding: calc(28px + var(--dsh-frame-top-clearance, 0px)) clamp(20px, 4vw, 48px) 48px; display: flex; flex-direction: column; gap: 20px; min-height: 100%; }
+.dsh-usage-content { max-width: 1280px; margin: 0 auto; padding: calc(28px + var(--dsh-frame-top-clearance, 0px)) clamp(20px, 4vw, 48px) 48px; display: flex; flex-direction: column; gap: 20px; min-height: 100%; }
 .dsh-usage-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .dsh-usage-heading { min-width: 0; }
 .dsh-usage-heading h1 { margin: 0; font-size: 20px; line-height: 28px; font-weight: 500; color: var(--dsw-alias-label-primary); }
@@ -1315,6 +1970,8 @@ body[data-ds-dark-theme] .dsh-usage-root {
 .dsh-usage-btn { appearance: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: var(--dsw-radius-md); border: 1px solid var(--dsw-alias-border-l3); background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); font: inherit; font-size: 13px; line-height: 20px; cursor: pointer; white-space: nowrap; transition: background-color 0.15s ease, border-color 0.15s ease; }
 .dsh-usage-btn:hover:not(:disabled) { background: var(--dsw-alias-bg-module-platform); }
 .dsh-usage-btn:disabled { opacity: 0.6; cursor: default; }
+.dsh-usage-btnActive { background: var(--dsw-alias-bg-module-platform); border-color: var(--dsw-alias-border-selected); font-weight: 500; }
+.dsh-usage-cardAction { appearance: none; margin-top: 4px; padding: 0; border: none; background: transparent; color: var(--dsw-alias-label-primary); font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
 .dsh-usage-spin { animation: dsh-usage-spin 1s linear infinite; }
 @keyframes dsh-usage-spin { to { transform: rotate(360deg); } }
 .dsh-usage-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px 16px; flex-wrap: wrap; }
@@ -1330,7 +1987,8 @@ body[data-ds-dark-theme] .dsh-usage-root {
 .dsh-usage-select:hover { background: var(--dsw-alias-bg-module-platform); }
 .dsh-usage-select option { background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); }
 .dsh-usage-chevron { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--dsw-alias-label-secondary); display: inline-flex; }
-.dsh-usage-cards { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+.dsh-usage-cards { display: flex; flex-wrap: wrap; gap: 12px; }
+.dsh-usage-cards > .dsh-usage-card { flex: 1 1 140px; }
 .dsh-usage-card { min-width: 0; padding: 14px 16px; border-radius: var(--dsw-radius-lg); background: var(--dsw-alias-settings-card-fill); border: 1px solid var(--dsw-alias-settings-card-stroke); }
 .dsh-usage-cardLabel { font-size: 12px; color: var(--dsw-alias-label-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dsh-usage-cardValue { margin-top: 4px; font-size: 24px; line-height: 32px; font-weight: 500; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1340,7 +1998,44 @@ body[data-ds-dark-theme] .dsh-usage-root {
 .dsh-usage-panelTitle { margin: 0; font-size: 15px; line-height: 22px; font-weight: 500; }
 .dsh-usage-panelSub { margin: 2px 0 0; font-size: 12px; color: var(--dsw-alias-label-secondary); }
 .dsh-usage-panelMeta { font-size: 12px; color: var(--dsw-alias-label-secondary); white-space: nowrap; }
-.dsh-usage-chartBody { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 10px; margin-top: 18px; align-items: start; }
+.dsh-usage-chartBody { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 10px; margin-top: 18px; align-items: start; }
+.dsh-usage-panelHeadRight { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.dsh-usage-miniTabs { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-module-platform); border: 1px solid var(--dsw-alias-border-l1); }
+.dsh-usage-miniTab { appearance: none; height: 24px; padding: 0 9px; border: 1px solid transparent; border-radius: var(--dsw-radius-sm); background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 12px; line-height: 18px; cursor: pointer; white-space: nowrap; }
+.dsh-usage-miniTab:hover { color: var(--dsw-alias-label-primary); }
+.dsh-usage-miniTabActive { background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); border-color: var(--dsw-alias-border-l2); font-weight: 500; }
+.dsh-usage-btnPrimary { border-color: var(--dsw-alias-border-selected); font-weight: 500; }
+.dsh-usage-pricingControls { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+.dsh-usage-pricingFetchRow, .dsh-usage-pricingCurrencyRow { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; }
+.dsh-usage-pricingLabel { font-size: 12px; color: var(--dsw-alias-label-secondary); white-space: nowrap; }
+.dsh-usage-checkboxLabel { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+.dsh-usage-rateLabel { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.dsh-usage-rateInput { width: 88px; height: 30px; padding: 0 8px; border-radius: var(--dsw-radius-md); border: 1px solid var(--dsw-alias-border-l3); background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); font: inherit; font-size: 12px; }
+.dsh-usage-pricingSearch { margin-left: auto; height: 30px; min-width: 180px; max-width: 280px; padding: 0 10px; border-radius: var(--dsw-radius-md); border: 1px solid var(--dsw-alias-border-l3); background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); font: inherit; font-size: 12px; }
+.dsh-usage-pricingNote { margin: 8px 0 0; font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.dsh-usage-pricingFeedback { margin-top: 10px; padding: 8px 12px; border-radius: var(--dsw-radius-md); font-size: 12px; border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-module-platform); }
+.dsh-usage-pricingFeedbackError { border-color: color-mix(in srgb, var(--dsw-alias-state-error-secondary) 40%, transparent); background: color-mix(in srgb, var(--dsw-alias-state-error-secondary) 14%, transparent); }
+.dsh-usage-warnFeedback { border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 35%, transparent); background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 10%, transparent); }
+.dsh-usage-priceTableWrap { margin-top: 12px; max-height: 420px; overflow: auto; border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md); }
+.dsh-usage-priceTable th:nth-child(2), .dsh-usage-priceTable td:nth-child(2) { text-align: left; }
+.dsh-usage-priceTable td { vertical-align: top; padding-top: 10px; padding-bottom: 10px; }
+.dsh-usage-priceModelCell { max-width: 220px; overflow: hidden; }
+.dsh-usage-priceModelCell .dsh-usage-rowName, .dsh-usage-priceModelCell .dsh-usage-rowSub { overflow: hidden; text-overflow: ellipsis; max-width: 210px; }
+.dsh-usage-priceSourceCell { max-width: 200px; }
+.dsh-usage-sourceBadge { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; background: var(--dsw-alias-bg-module-platform); border: 1px solid var(--dsw-alias-border-l1); font-size: 11px; line-height: 18px; color: var(--dsw-alias-label-primary); }
+.dsh-usage-sourceCustom { border-color: var(--dsw-alias-border-selected); }
+.dsh-usage-sourceMissing { color: var(--dsw-alias-state-warn-primary); border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 40%, transparent); }
+.dsh-usage-matchId { margin-top: 4px; font-size: 11px; color: var(--dsw-alias-label-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px; font-family: var(--dsw-font-mono, monospace); }
+.dsh-usage-priceInput { width: 88px; height: 30px; padding: 0 8px; border-radius: var(--dsw-radius-sm); border: 1px solid var(--dsw-alias-border-l3); background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); font: inherit; font-size: 12px; font-variant-numeric: tabular-nums; }
+.dsh-usage-priceBtnGroup { display: inline-flex; align-items: center; gap: 6px; }
+.dsh-usage-rowBtn { height: 30px; padding: 0 10px; font-size: 12px; }
+.dsh-usage-priceEmptyCell { text-align: center; color: var(--dsw-alias-label-secondary); padding: 24px 12px; }
+.dsh-usage-panelMeta.dsh-usage-wrapMeta { white-space: normal; overflow-wrap: anywhere; }
+.dsh-usage-priceTableToolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; margin-top: 12px; }
+.dsh-usage-pricingUnitBadge { font-size: 12px; color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; }
+.dsh-usage-priceTable th:first-child { position: sticky; left: 0; z-index: 3; background: var(--dsw-alias-bg-layer-2); }
+.dsh-usage-priceTable tbody td.dsh-usage-priceModelCell { position: sticky; left: 0; z-index: 2; background: var(--dsw-alias-settings-card-fill); }
+.dsh-usage-priceTable tbody tr:hover td.dsh-usage-priceModelCell { background: var(--dsw-alias-bg-module-platform); }
 .dsh-usage-yAxis { height: 220px; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-end; font-size: 12px; line-height: 16px; color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; padding-right: 2px; }
 .dsh-usage-chartScroll { min-width: 0; overflow-x: auto; overflow-y: hidden; padding-bottom: 2px; }
 .dsh-usage-chartInner { min-width: max(100%, var(--dsh-usage-chart-min, 0px)); }
@@ -1410,8 +2105,9 @@ body[data-ds-dark-theme] .dsh-usage-root {
 .dsh-usage-footerWarn { margin: 0; display: flex; align-items: flex-start; gap: 6px; color: var(--dsw-alias-label-secondary); }
 .dsh-usage-footerWarn svg { flex: 0 0 auto; margin-top: 2px; }
 .dsh-usage-srOnly { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
-@media (max-width: 1080px) {
-  .dsh-usage-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+@media (max-width: 900px) {
+  .dsh-usage-pricingSearch { margin-left: 0; width: 100%; max-width: none; }
 }
 @media (max-width: 900px) {
   .dsh-usage-breakdownGrid { grid-template-columns: minmax(0, 1fr); }
@@ -1421,7 +2117,8 @@ body[data-ds-dark-theme] .dsh-usage-root {
   .dsh-usage-panel { padding: 14px; }
   .dsh-usage-yAxis { height: 180px; }
   .dsh-usage-plot { height: 180px; }
-  .dsh-usage-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .dsh-usage-cards { gap: 10px; }
+  .dsh-usage-priceInput { font-size: 16px; height: 34px; width: 96px; }
   .dsh-usage-card { padding: 12px; }
   .dsh-usage-cardValue { font-size: 20px; line-height: 28px; }
   .dsh-usage-toolbar { align-items: flex-start; }

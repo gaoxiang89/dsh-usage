@@ -143,6 +143,7 @@ test('client stays self-contained and uses theme tokens for colors', () => {
   assert.doesNotMatch(clientSource, /--dsw-alias-label-tertiary/)
   assert.doesNotMatch(clientSource, /'aria-label': t\('breakdown\.select'/)
   assert.match(clientSource, /function displayName\(value, t\)/)
+  assert.match(clientSource, /\.map\(\(bucket, index\) => \(\{ bucket, totals: bucketTotals\[index\] \|\| createTotals\(\) \}\)\)\s*\.reverse\(\)/)
   assert.match(clientSource, /gridTemplateColumns: `repeat\(\$\{chart\.entries\.length\}/)
   assert.match(clientSource, /chart\.entries\.length \* 24 \+ Math\.max\(0, chart\.entries\.length - 1\) \* 2/)
   assert.match(clientSource, /scroller\.scrollLeft/)

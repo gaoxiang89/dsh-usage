@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict'
+import { mkdtemp } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import test from 'node:test'
-import { apply, CACHE_TTL_MS, OVERVIEW_PATH } from '../index.js'
+import {
+  apply,
+  CACHE_TTL_MS,
+  OVERVIEW_PATH,
+  PRICING_FETCH_PATH,
+  PRICING_PATH,
+} from '../index.js'
 
 const usage = (inputTokens, outputTokens) => ({ inputTokens, outputTokens })
 
@@ -18,14 +27,45 @@ function response() {
   }
 }
 
-function request(method, url) {
-  return { method, url }
+function request(method, url, body) {
+  return {
+    method,
+    url,
+    async *[Symbol.asyncIterator]() {
+      if (body !== undefined) {
+        yield Buffer.from(typeof body === 'string' ? body : JSON.stringify(body))
+      }
+    },
+  }
 }
 
-function setup({ withQuery = true, calls = [] } = {}) {
+const peer = { principal: { kind: 'owner' } }
+
+function litellmPayload() {
+  const rows = {}
+  for (let index = 0; index < 60; index += 1) {
+    rows[`vendor/model-${index}`] = {
+      litellm_provider: 'vendor',
+      mode: 'chat',
+      input_cost_per_token: 0.000001,
+      output_cost_per_token: 0.000002,
+    }
+  }
+  rows['deepseek/deepseek-chat'] = {
+    litellm_provider: 'deepseek',
+    mode: 'chat',
+    input_cost_per_token: 0.000001,
+    output_cost_per_token: 0.000004,
+    cache_read_input_token_cost: 0.0000001,
+  }
+  return rows
+}
+
+async function setup({ withQuery = true, calls = [], fetchImpl, storeFile } = {}) {
   const routes = []
   const logs = []
   let listCount = 0
+  const dir = await mkdtemp(path.join(tmpdir(), 'dsh-usage-host-'))
   const sessionQuery = {
     listSessions: async () => {
       listCount += 1
@@ -51,19 +91,29 @@ function setup({ withQuery = true, calls = [] } = {}) {
     },
     logger: { warn: (...args) => logs.push(args) },
   }
-  apply(ctx)
-  assert.equal(routes.length, 1)
-  return { route: routes[0], logs, listCount: () => listCount }
+  apply(ctx, {
+    storeFile: storeFile || path.join(dir, 'pricing.json'),
+    ...(fetchImpl ? { fetchImpl } : {}),
+  })
+  assert.equal(routes.length, 3)
+  return {
+    routes,
+    route: routes.find(item => item.path === OVERVIEW_PATH),
+    pricingRoute: routes.find(item => item.path === PRICING_PATH),
+    fetchRoute: routes.find(item => item.path === PRICING_FETCH_PATH),
+    logs,
+    listCount: () => listCount,
+  }
 }
 
 test('host registers the owner-only overview route and returns a report', async () => {
   const calls = [
     {
       type: 'assistant/message', seq: 1, time: Date.UTC(2026, 11, 27, 12, 0),
-      data: { message: { source: { kind: 'model', provider: 'p1', model: 'm1' } }, usage: usage(10, 5) },
+      data: { message: { source: { kind: 'model', provider: 'deepseek', model: 'deepseek-chat' } }, usage: { inputTokens: 1_000_000, outputTokens: 500_000 } },
     },
   ]
-  const { route, listCount } = setup({ calls })
+  const { route } = await setup({ calls })
   assert.equal(route.kind, 'exact')
   assert.equal(route.path, OVERVIEW_PATH)
   assert.equal(route.auth, 'required')
@@ -72,7 +122,7 @@ test('host registers the owner-only overview route and returns a report', async 
   await route.handler(
     request('GET', `${OVERVIEW_PATH}?tz=Asia%2FShanghai`),
     res,
-    { principal: { kind: 'owner' } },
+    peer,
   )
   assert.equal(res.statusCode, 200)
   assert.equal(res.headers['content-type'], 'application/json; charset=utf-8')
@@ -85,12 +135,12 @@ test('host registers the owner-only overview route and returns a report', async 
   assert.equal(body.series.month.buckets.length, 12)
   assert.equal(body.scan.sessions, 1)
   assert.equal(body.scan.calls, 1)
-  assert.equal(listCount(), 1)
+  assert.ok(body.pricing && body.pricing.routes)
+  assert.deepEqual(body.pricing.meta.counts, {})
 })
 
 test('host caches scans and bypasses the cache with refresh=1', async () => {
-  const { route, listCount } = setup()
-  const peer = { principal: { kind: 'owner' } }
+  const { route, listCount } = await setup()
   await route.handler(request('GET', `${OVERVIEW_PATH}?tz=UTC`), response(), peer)
   await route.handler(request('GET', `${OVERVIEW_PATH}?tz=Asia%2FShanghai`), response(), peer)
   assert.equal(listCount(), 1)
@@ -100,7 +150,7 @@ test('host caches scans and bypasses the cache with refresh=1', async () => {
 })
 
 test('host rejects non-owner, unsupported methods, and invalid time zones', async () => {
-  const { route } = setup()
+  const { route, fetchRoute, pricingRoute } = await setup()
 
   const forbidden = response()
   await route.handler(
@@ -110,11 +160,21 @@ test('host rejects non-owner, unsupported methods, and invalid time zones', asyn
   )
   assert.equal(forbidden.statusCode, 403)
 
+  for (const r of [fetchRoute, pricingRoute]) {
+    const denied = response()
+    await r.handler(request('GET', r.path), denied, { principal: { kind: 'guest' } })
+    assert.equal(denied.statusCode, 403)
+  }
+  const methodFetch = response()
+  await fetchRoute.handler(request('GET', PRICING_FETCH_PATH), methodFetch, peer)
+  assert.equal(methodFetch.statusCode, 405)
+  assert.equal(methodFetch.headers.allow, 'POST')
+
   const method = response()
   await route.handler(
     request('POST', `${OVERVIEW_PATH}?tz=UTC`),
     method,
-    { principal: { kind: 'owner' } },
+    peer,
   )
   assert.equal(method.statusCode, 405)
   assert.equal(method.headers.allow, 'GET, HEAD')
@@ -123,31 +183,100 @@ test('host rejects non-owner, unsupported methods, and invalid time zones', asyn
   await route.handler(
     request('GET', `${OVERVIEW_PATH}?tz=Mars%2FOlympus`),
     zone,
-    { principal: { kind: 'owner' } },
+    peer,
   )
   assert.equal(zone.statusCode, 400)
   assert.equal(JSON.parse(zone.body).error.code, 'invalid-time-zone')
 })
 
 test('host supports HEAD and reports a missing session query service', async () => {
-  const { route } = setup()
+  const { route } = await setup()
   const head = response()
   await route.handler(
     request('HEAD', `${OVERVIEW_PATH}?tz=UTC`),
     head,
-    { principal: { kind: 'owner' } },
+    peer,
   )
   assert.equal(head.statusCode, 200)
   assert.equal(head.body, '')
   assert.ok(Number(head.headers['content-length']) > 0)
 
-  const missing = setup({ withQuery: false })
+  const missing = await setup({ withQuery: false })
   const res = response()
   await missing.route.handler(
     request('GET', `${OVERVIEW_PATH}?tz=UTC`),
     res,
-    { principal: { kind: 'owner' } },
+    peer,
   )
   assert.equal(res.statusCode, 503)
   assert.equal(JSON.parse(res.body).error.code, 'session-query-unavailable')
+})
+
+test('host fetches prices on demand and reflects custom overrides immediately in overview', async () => {
+  const calls = [
+    {
+      type: 'assistant/message', seq: 1, time: Date.UTC(2026, 11, 27, 12, 0),
+      data: { message: { source: { kind: 'model', provider: 'deepseek', model: 'deepseek-chat' } }, usage: usage(1000, 100) },
+    },
+  ]
+  const fetchImpl = async url => ({
+    ok: true,
+    status: 200,
+    json: async () => litellmPayload(),
+    url,
+  })
+  const { route, fetchRoute, pricingRoute } = await setup({ calls, fetchImpl })
+
+  const fetchRes = response()
+  await fetchRoute.handler(request('POST', PRICING_FETCH_PATH, { sources: ['litellm'] }), fetchRes, peer)
+  assert.equal(fetchRes.statusCode, 200)
+  const fetched = JSON.parse(fetchRes.body)
+  assert.deepEqual(fetched.updated, ['litellm'])
+  assert.equal(fetched.meta.counts.litellm, 61)
+
+  const beforeOverride = response()
+  await route.handler(request('GET', `${OVERVIEW_PATH}?tz=UTC`), beforeOverride, peer)
+  const bodyBefore = JSON.parse(beforeOverride.body)
+  const catalogPrice = bodyBefore.pricing.routes[`deepseek\u0000deepseek-chat`]
+  assert.equal(catalogPrice.catalogSource, 'litellm')
+  assert.equal(catalogPrice.input, 1)
+  assert.equal(catalogPrice.cacheRead, 0.1)
+
+  const saveRes = response()
+  await pricingRoute.handler(
+    request('POST', PRICING_PATH, { changes: [{ provider: 'deepseek', model: 'deepseek-chat', input: 5, output: 20, cacheRead: 1, cacheWrite: 5 }] }),
+    saveRes,
+    peer,
+  )
+  assert.equal(saveRes.statusCode, 200)
+  assert.equal(JSON.parse(saveRes.body).overrides.length, 1)
+
+  const afterOverride = response()
+  await route.handler(request('GET', `${OVERVIEW_PATH}?tz=UTC`), afterOverride, peer)
+  const customPrice = JSON.parse(afterOverride.body).pricing.routes[`deepseek\u0000deepseek-chat`]
+  assert.equal(customPrice.source, 'custom')
+  assert.equal(customPrice.input, 5)
+  assert.equal(customPrice.output, 20)
+
+  const badSave = response()
+  await pricingRoute.handler(
+    request('POST', PRICING_PATH, { changes: [{ provider: 'deepseek', model: 'deepseek-chat', input: -1, output: 2 }] }),
+    badSave,
+    peer,
+  )
+  assert.equal(badSave.statusCode, 400)
+
+  const resetRes = response()
+  await pricingRoute.handler(
+    request('POST', PRICING_PATH, { changes: [{ provider: 'deepseek', model: 'deepseek-chat', reset: true }] }),
+    resetRes,
+    peer,
+  )
+  assert.equal(JSON.parse(resetRes.body).overrides.length, 0)
+
+  const failedFetch = await setup({ fetchImpl: async () => ({ ok: false, status: 500, json: async () => ({}) }) })
+  const failRes = response()
+  await failedFetch.fetchRoute.handler(request('POST', PRICING_FETCH_PATH, { sources: ['litellm'] }), failRes, peer)
+  assert.equal(failRes.statusCode, 502)
+  assert.equal(JSON.parse(failRes.body).error.code, 'pricing-fetch-failed')
 })

@@ -1,8 +1,8 @@
 {
   "name": "@local/dsh-usage-dashboard",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
-  "description": "Usage dashboard for DeepSeek Harness: hourly, daily, weekly, and monthly token usage by model and provider, opened from a left-sidebar entry.",
+  "description": "Usage dashboard for DeepSeek Harness: hourly, daily, weekly, and monthly token usage and estimated cost by model and provider, with on-demand price fetching.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -32,7 +32,7 @@
   },
   "scripts": {
     "test": "node --test test/*.test.js",
-    "check": "node --check index.js && node --check lib/aggregate.js && node --check lib/scan.js && node --check client.js"
+    "check": "node --check index.js && node --check lib/aggregate.js && node --check lib/scan.js && node --check lib/pricing.js && node --check client.js"
   },
   "dsh": {
     "bundle": {
