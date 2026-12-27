@@ -1,0 +1,50 @@
+{
+  "name": "@local/dsh-usage-dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Usage dashboard for DeepSeek Harness: hourly, daily, weekly, and monthly token usage by model and provider, opened from a left-sidebar entry.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/gaoxiang89/dsh-usage.git"
+  },
+  "homepage": "https://github.com/gaoxiang89/dsh-usage#readme",
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "lib",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md"
+  ],
+  "engines": {
+    "dsh": "^0.4.0-rc.1"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "check": "node --check index.js && node --check lib/aggregate.js && node --check lib/scan.js && node --check client.js"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar"
+      ]
+    }
+  }
+}

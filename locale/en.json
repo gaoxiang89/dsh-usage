@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Usage dashboard",
+    "description": "Opens from a left-sidebar entry and shows token usage from local DSH session logs. View hourly, daily, weekly, and monthly totals, and break them down by model and provider."
+  }
+}
