@@ -10,7 +10,7 @@
 
 左侧栏入口：
 
-![左侧栏入口](docs/screenshot-sidebar.png)
+<img src="docs/screenshot-sidebar.png" alt="左侧栏入口" width="280">
 
 看板概览：按小时 / 天 / 周 / 月切换，按模型 / 供应商筛选，查看汇总卡片、堆叠趋势和细分排行。
 
