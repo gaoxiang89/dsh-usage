@@ -6,6 +6,22 @@
 
 **English summary:** A DSH Web plugin that adds a **Usage** entry to the left sidebar and opens a dashboard in the main panel. It aggregates token usage from local DSH session logs (assistant messages and compaction summaries) into hourly, daily, weekly, and monthly buckets, with model/provider filters, a stacked trend chart, breakdown rankings, and a per-period table. It uses the browser time zone, refreshes every 30 seconds, and has no external network dependency. See the Chinese sections below for the full metric definitions and limitations.
 
+## 界面预览
+
+左侧栏入口：
+
+![左侧栏入口](docs/screenshot-sidebar.png)
+
+看板概览：按小时 / 天 / 周 / 月切换，按模型 / 供应商筛选，查看汇总卡片、堆叠趋势和细分排行。
+
+![用量统计看板概览](docs/screenshot-overview.png)
+
+细分排行与周期明细：
+
+![细分排行与周期明细](docs/screenshot-detail.png)
+
+> 截图来自本机 DSH `0.4.0-rc.1` 的实际运行页面，已裁去浏览器栏、无关会话列表和账号信息。
+
 ## 功能
 
 - **左侧栏入口**：在 DSH Web 左侧导航新增「用量统计」，点击后在主区域打开看板。
