@@ -54,19 +54,37 @@
 
 ## 安装
 
+前提：目标电脑已安装 DSH，且版本满足 `engines.dsh: ^0.4.0-rc.1`（当前 DSH 为 `0.4.0-rc.1`）。本插件未发布到 npm；DSH 的 **Plugins → Add plugin** 支持包名、Git 地址、压缩包或本地绝对路径，下面两种方式任选其一。
+
+### 方式一：直接从 Git 地址安装（推荐）
+
+在 DSH 的 **Plugins** 页面点击 **Add plugin**，输入仓库地址：
+
+```text
+https://github.com/gaoxiang89/dsh-usage
+```
+
+安装完成后点击 **立即启用**（若未自动启用，在插件列表中打开开关），刷新页面或新建会话后左侧栏会出现「用量统计」。
+
+### 方式二：从本地克隆目录安装
+
 先克隆仓库：
 
 ```powershell
 git clone https://github.com/gaoxiang89/dsh-usage.git
 ```
 
-然后在 DSH 的 **Plugins** 页面选择 **Add plugin**，指向克隆后的目录，例如：
+然后在 DSH 的 **Plugins** 页面点击 **Add plugin**，填写克隆后的绝对路径，例如：
 
 ```text
 C:\Users\gaoxi\git\dsh-usage
 ```
 
-安装后会作为本地 bundle（`@local/dsh-usage-dashboard`）加入当前 profile，并在新会话/刷新页面后出现在左侧栏。插件声明了 `engines.dsh: ^0.4.0-rc.1`，适用于当前 DSH `0.4.0-rc.1`。
+### 说明
+
+- 安装后会作为 bundle（`@local/dsh-usage-dashboard`）加入当前 DSH profile，并在新会话/刷新页面后出现在左侧栏。
+- 数据只来自本机 DSH 会话日志：**每台电脑只统计本机用量**，不会同步其他电脑的数据。想在另一台电脑上看这台电脑的看板，需要访问这台电脑的 DSH Web（如端口转发/远程访问），而不是安装插件。
+- 更新：在插件页卸载后重新添加即可；本地目录方式也可以先 `git pull`，再重启 DSH 或刷新页面。
 
 ## 实现概览
 
